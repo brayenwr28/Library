@@ -43,6 +43,7 @@ Route::middleware('auth:admin')->controller(BookController::class)->prefix('digi
     Route::get('/', 'index')->name('admin.books.index');
     Route::post('/', 'store')->name('admin.books.store');
     Route::get('/create', 'create')->name('admin.books.create');
+    Route::get('/export', 'exportExcel')->name('admin.books.export');
     Route::get('/{book}/edit', 'edit')->name('admin.books.edit');
     Route::put('/{book}', 'update')->name('admin.books.update');
     Route::delete('/{book}', 'destroy')->name('admin.books.destroy');

@@ -14,6 +14,11 @@ use Illuminate\Support\Str;
 use League\Csv\Reader;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class BookController extends Controller
 {
@@ -331,13 +336,158 @@ class BookController extends Controller
     }
 
     /**
-     * Display list of all books
+     * Build filtered query for digital books listing and export.
+     */
+    private function filteredBooksQuery(string $search, string $category)
+    {
+        return Book::query()
+            ->when($search !== '', function ($query) use ($search) {
+                $like = "%{$search}%";
+                $query->where(function ($inner) use ($like) {
+                    $inner->where('title', 'like', $like)
+                        ->orWhere('author', 'like', $like)
+                        ->orWhere('publisher', 'like', $like)
+                        ->orWhere('isbn', 'like', $like)
+                        ->orWhere('category', 'like', $like);
+                });
+            })
+            ->when($category !== '', function ($query) use ($category) {
+                if ($category === 'Tanpa Kategori') {
+                    $query->where(function ($inner) {
+                        $inner->whereNull('category')
+                            ->orWhereRaw("TRIM(category) = ''");
+                    });
+                } else {
+                    $query->whereRaw('TRIM(category) = ?', [$category]);
+                }
+            })
+            ->orderByDesc('created_at');
+    }
+
+    /**
+     * Display list of all books with category totals
      * @return View
      */
-    public function show(): View
+    public function show(Request $request): View
     {
-        $books = Book::orderByDesc('created_at')->get();
-        return view('admin.inputBuku.listBuku.ListBukuDigital', compact('books'));
+        $search = trim((string) $request->query('q', ''));
+        $selectedCategory = trim((string) $request->query('category', ''));
+
+        $books = $this->filteredBooksQuery($search, $selectedCategory)->get();
+
+        $allCategories = Book::query()->get(['category']);
+        $totalBooks = $allCategories->count();
+        $categoryStats = $allCategories
+            ->groupBy(function ($book) {
+                $cat = trim((string) ($book->category ?? ''));
+                return $cat !== '' ? $cat : 'Tanpa Kategori';
+            })
+            ->map(fn ($items) => $items->count())
+            ->sortDesc();
+
+        return view('admin.inputBuku.listBuku.ListBukuDigital', compact(
+            'books',
+            'search',
+            'selectedCategory',
+            'totalBooks',
+            'categoryStats'
+        ));
+    }
+
+    /**
+     * Export digital books to Excel (.xlsx).
+     */
+    public function exportExcel(Request $request)
+    {
+        $search = trim((string) $request->query('q', ''));
+        $selectedCategory = trim((string) $request->query('category', ''));
+
+        $books = $this->filteredBooksQuery($search, $selectedCategory)->get();
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Daftar Buku Digital');
+
+        $sheet->setCellValue('A1', 'DAFTAR BUKU DIGITAL PERPUSTAKAAN');
+        $sheet->mergeCells('A1:K1');
+        $sheet->getStyle('A1')->applyFromArray([
+            'font' => ['bold' => true, 'size' => 14, 'color' => ['argb' => 'FF312E81']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFE0E7FF']],
+        ]);
+        $sheet->getRowDimension(1)->setRowHeight(28);
+
+        $subtitle = 'Tanggal Export: ' . now()->format('d/m/Y H:i') . ' | Total Data: ' . $books->count();
+        if ($selectedCategory !== '') {
+            $subtitle .= ' | Kategori: ' . $selectedCategory;
+        }
+        $sheet->setCellValue('A2', $subtitle);
+        $sheet->mergeCells('A2:K2');
+        $sheet->getStyle('A2')->applyFromArray([
+            'font' => ['italic' => true, 'size' => 10, 'color' => ['argb' => 'FF6B7280']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+        ]);
+
+        $headers = ['No', 'Judul Buku', 'Penulis', 'Penerbit', 'Tahun', 'Kategori', 'ISBN', 'Stok', 'Status', 'Link Referensi', 'File PDF'];
+        foreach ($headers as $i => $header) {
+            $sheet->setCellValue(chr(65 + $i) . '4', $header);
+        }
+
+        $sheet->getStyle('A4:K4')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF'], 'size' => 11],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF4F46E5']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN]],
+        ]);
+        $sheet->getRowDimension(4)->setRowHeight(22);
+
+        foreach ($books as $i => $book) {
+            $row = $i + 5;
+            $sheet->setCellValue('A' . $row, $i + 1);
+            $sheet->setCellValue('B' . $row, $book->title);
+            $sheet->setCellValue('C' . $row, $book->author);
+            $sheet->setCellValue('D' . $row, $book->publisher ?? '');
+            $sheet->setCellValue('E' . $row, $book->publication_year ?? '');
+            $sheet->setCellValue('F' . $row, trim((string) ($book->category ?? '')) !== '' ? $book->category : 'Tanpa Kategori');
+            $sheet->setCellValue('G' . $row, $book->isbn ?? '');
+            $sheet->setCellValue('H' . $row, $book->stock ?? 0);
+            $sheet->setCellValue('I' . $row, $book->status === 'available' ? 'Tersedia' : 'Tidak Tersedia');
+            $sheet->setCellValue('J' . $row, $book->reference_url ?? '');
+            $sheet->setCellValue('K' . $row, $book->pdf_path ? 'Ada PDF' : 'Belum Ada');
+
+            $bgColor = $i % 2 === 0 ? 'FFFAFAFA' : 'FFF5F3FF';
+            $sheet->getStyle('A' . $row . ':K' . $row)->applyFromArray([
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => $bgColor]],
+                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_HAIR, 'color' => ['argb' => 'FFE2E8F0']]],
+            ]);
+        }
+
+        $widths = ['A' => 6, 'B' => 38, 'C' => 24, 'D' => 24, 'E' => 10, 'F' => 22, 'G' => 20, 'H' => 10, 'I' => 16, 'J' => 32, 'K' => 14];
+        foreach ($widths as $col => $width) {
+            $sheet->getColumnDimension($col)->setWidth($width);
+        }
+
+        if ($books->isNotEmpty()) {
+            $lastRow = count($books) + 4;
+            $sheet->getStyle('A5:A' . $lastRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle('E5:E' . $lastRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle('H5:H' . $lastRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle('I5:I' . $lastRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle('K5:K' . $lastRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        }
+
+        $writer = new Xlsx($spreadsheet);
+        $filename = 'export_buku_digital_' . now()->format('Ymd_His') . '.xlsx';
+
+        ob_start();
+        $writer->save('php://output');
+        $content = ob_get_clean();
+
+        return response($content, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Cache-Control' => 'max-age=0',
+        ]);
     }
 
     /**

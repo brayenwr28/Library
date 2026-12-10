@@ -18,17 +18,22 @@
                     <p class="mt-2 text-sm text-slate-500">Kelola dan pantau koleksi buku digital (PDF) di perpustakaan online.</p>
                 </div>
 
-                <div class="flex flex-wrap gap-2.5">
-                    <a href="{{ route('admin.dashboard') }}" class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50">
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <a href="{{ route('admin.dashboard') }}" class="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold !text-slate-700 !no-underline shadow-sm transition hover:bg-slate-50 hover:border-slate-300">
                         <svg class="mr-2 h-4 w-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
                         Dashboard
                     </a>
-                    <a href="{{ route('admin.books.import.form') }}" class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50">
-                        <svg class="mr-2 h-4 w-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    <a href="{{ route('admin.books.export', request()->only(['q', 'category'])) }}" class="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold !text-white !no-underline shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2">
+                        <svg class="mr-2 h-4 w-4 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        Export Buku
+                    </a>
+                    <a href="{{ route('admin.books.import.form') }}" class="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold !text-slate-700 !no-underline shadow-sm transition hover:bg-slate-50 hover:border-slate-300">
+                        <svg class="mr-2 h-4 w-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                         Import Buku
                     </a>
-                    <a href="{{ route('admin.books.create') }}" class="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none">
-                        + Tambah Buku
+                    <a href="{{ route('admin.books.create') }}" class="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold !text-white !no-underline shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
+                        <svg class="mr-1.5 h-4 w-4 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                        Tambah Buku
                     </a>
                 </div>
             </div>
@@ -44,7 +49,60 @@
                 </div>
             @endif
 
+            <!-- Ringkasan Total Buku per Kategori -->
+            <div class="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between mb-4">
+                    <div>
+                        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700">Total Buku per Kategori</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Klik kategori untuk memfilter daftar buku digital.</p>
+                    </div>
+                    <span class="inline-flex items-center self-start rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 border border-indigo-100">
+                        Total Keseluruhan: {{ $totalBooks ?? $books->count() }} Buku
+                    </span>
+                </div>
+
+                @if(isset($categoryStats) && $categoryStats->isNotEmpty())
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                        <a href="{{ route('admin.books.show', array_filter(['q' => $search ?? ''])) }}"
+                           class="group flex items-center justify-between rounded-xl border p-3.5 !no-underline transition {{ empty($selectedCategory) ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500' : 'border-slate-200 bg-slate-50/60 hover:border-indigo-300 hover:bg-white' }}">
+                            <div class="min-w-0 pr-2">
+                                <p class="text-xs font-semibold truncate {{ empty($selectedCategory) ? 'text-indigo-700' : 'text-slate-600 group-hover:text-slate-900' }}">Semua Kategori</p>
+                                <p class="text-[11px] text-slate-400 mt-0.5">Koleksi</p>
+                            </div>
+                            <span class="inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-sm font-bold {{ empty($selectedCategory) ? 'bg-indigo-600 text-white' : 'bg-white text-slate-800 border border-slate-200' }}">
+                                {{ $totalBooks ?? $books->count() }}
+                            </span>
+                        </a>
+
+                        @foreach($categoryStats as $categoryName => $categoryCount)
+                            @php
+                                $isActiveCategory = ($selectedCategory ?? '') === $categoryName;
+                            @endphp
+                            <a href="{{ route('admin.books.show', array_filter(['q' => $search ?? '', 'category' => $categoryName])) }}"
+                               class="group flex items-center justify-between rounded-xl border p-3.5 !no-underline transition {{ $isActiveCategory ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500' : 'border-slate-200 bg-slate-50/60 hover:border-indigo-300 hover:bg-white' }}">
+                                <div class="min-w-0 pr-2">
+                                    <p class="text-xs font-semibold truncate {{ $isActiveCategory ? 'text-indigo-700' : 'text-slate-700 group-hover:text-slate-900' }}" title="{{ $categoryName }}">
+                                        {{ $categoryName }}
+                                    </p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">Kategori</p>
+                                </div>
+                                <span class="inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-sm font-bold {{ $isActiveCategory ? 'bg-indigo-600 text-white' : 'bg-white text-slate-800 border border-slate-200' }}">
+                                    {{ $categoryCount }}
+                                </span>
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-5 text-center text-xs text-slate-500">
+                        Belum ada data kategori buku digital. Total per kategori (misal DKV, Sistem Informasi, dll.) akan tampil otomatis setelah buku ditambahkan.
+                    </div>
+                @endif
+            </div>
+
             <form method="GET" action="{{ route('admin.books.show') }}" class="mt-6 mb-6">
+                @if(!empty($selectedCategory))
+                    <input type="hidden" name="category" value="{{ $selectedCategory }}">
+                @endif
                 <label for="search" class="sr-only">Cari buku</label>
                 <div class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center">
                     <div class="flex flex-1 items-center gap-3 px-2">
@@ -61,7 +119,7 @@
                         >
                     </div>
                     <div class="flex items-center justify-end gap-3 border-t border-slate-100 pt-3 sm:border-t-0 sm:pt-0">
-                        @if(!empty($search))
+                        @if(!empty($search) || !empty($selectedCategory))
                             <a href="{{ route('admin.books.show') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 transition flex items-center gap-1">
                                 <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.212 8H18"/></svg> Reset
                             </a>
