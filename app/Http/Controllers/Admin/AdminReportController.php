@@ -225,6 +225,9 @@ class AdminReportController extends Controller
     public function exportPengunjungPdf(Request $request)
     {
         try {
+            @set_time_limit(120);
+            @ini_set('memory_limit', '512M');
+
             $query = Pengunjung::query();
 
             if ($request->filled('tipe_pengunjung')) {
@@ -247,15 +250,15 @@ class AdminReportController extends Controller
                 'umum' => $pengunjungs->where('tipe_pengunjung', 'umum')->count(),
             ];
 
-            $pdf = PDF::loadView('admin.reports.pdf.laporan-pengunjung-pdf', [
+            $pdf = Pdf::loadView('admin.reports.pdf.laporan-pengunjung-pdf', [
                 'pengunjungs' => $pengunjungs,
                 'stats' => $stats,
                 'dari_tanggal' => $request->dari_tanggal,
                 'sampai_tanggal' => $request->sampai_tanggal,
-            ]);
+            ])->setPaper('a4', 'portrait');
 
             return $pdf->download('Laporan_Pengunjung_' . now()->format('Y-m-d_H-i-s') . '.pdf');
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return back()->withErrors([
                 'error' => 'Export PDF gagal: ' . $e->getMessage()
             ])->withInput();

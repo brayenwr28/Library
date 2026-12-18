@@ -5,7 +5,7 @@
     <title>Laporan Pengunjung</title>
     <style>
         body { 
-            font-family: Arial, sans-serif; 
+            font-family: DejaVu Sans, Arial, sans-serif; 
             margin: 30px;
             color: #000;
         }
@@ -77,13 +77,17 @@
         <p><strong>Perpustakaan Digital</strong></p>
         <p>Tanggal Cetak: {{ now()->translatedFormat('d F Y H:i') }}</p>
 
-        @if($dari_tanggal && $sampai_tanggal)
+        @if(!empty($dari_tanggal) && !empty($sampai_tanggal))
             <p>
                 Periode: 
                 {{ \Carbon\Carbon::parse($dari_tanggal)->translatedFormat('d F Y') }} 
                 - 
                 {{ \Carbon\Carbon::parse($sampai_tanggal)->translatedFormat('d F Y') }}
             </p>
+        @elseif(!empty($dari_tanggal))
+            <p>Periode: Mulai {{ \Carbon\Carbon::parse($dari_tanggal)->translatedFormat('d F Y') }}</p>
+        @elseif(!empty($sampai_tanggal))
+            <p>Periode: Sampai {{ \Carbon\Carbon::parse($sampai_tanggal)->translatedFormat('d F Y') }}</p>
         @endif
     </div>
 
@@ -103,8 +107,8 @@
             @forelse($pengunjungs as $key => $pengunjung)
                 <tr>
                     <td class="text-center">{{ $key + 1 }}</td>
-                    <td>{{ $pengunjung->nama }}</td>
-                    <td class="text-center">{{ $pengunjung->nim ?? $pengunjung->nidn ?? '-' }}</td>
+                    <td>{{ $pengunjung->nama ?? '-' }}</td>
+                    <td class="text-center">{{ ($pengunjung->nim ?: null) ?? ($pengunjung->nidn ?: null) ?? '-' }}</td>
                     <td class="text-center">
                         @php
                             $typeLabel = match($pengunjung->tipe_pengunjung) {
@@ -117,7 +121,7 @@
                         {{ $typeLabel }}
                     </td>
                     <td class="text-center">
-                        {{ $pengunjung->created_at->translatedFormat('d F Y H:i') }}
+                        {{ $pengunjung->created_at ? $pengunjung->created_at->translatedFormat('d F Y H:i') : '-' }}
                     </td>
                 </tr>
             @empty
